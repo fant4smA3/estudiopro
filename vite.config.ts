@@ -29,7 +29,9 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,css,html,woff2,png,svg,ico,json}"],
         // los datos de prueba (~3.7 MB) se descargan bajo demanda, no se precachean
-        globIgnores: ["**/progreso-prueba.json"],
+        globIgnores: ["**/progreso-prueba.json", "practica-examen/**"],
+        // Práctica de Examen es una página aparte: el service worker de EstudioPro no la intercepta
+        navigateFallbackDenylist: [/\/practica-examen\//],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },
     }),
