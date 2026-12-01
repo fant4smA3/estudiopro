@@ -16,9 +16,38 @@ así que queda publicado en `https://fant4sma3.github.io/estudiopro/practica-exa
 
 ## Dónde se guardan los datos
 
-En el navegador (IndexedDB). Cada navegador y dispositivo tiene sus propios datos.
-Para pasarlos a otro dispositivo o tener copia de seguridad: **Organizar banco → Respaldo**
-(descargar y restaurar un archivo `.json`).
+- **Sin sincronizar (predeterminado):** en el navegador (IndexedDB). Cada navegador y dispositivo
+  tiene sus propios datos. Copia de seguridad en **Organizar banco → Respaldo** (archivo `.json`).
+- **Sincronizado con Firebase:** **Organizar banco → Sincronizar**, inicias sesión con Google y
+  los datos quedan en Firestore bajo `data/users/{uid}/…`, con caché local para usarla sin internet.
+  Cada documento guarda el contenido en un campo `j` (JSON) y la hora en `t`.
+
+### Configurar Firebase
+
+1. Crea un proyecto en <https://console.firebase.google.com> y registra una app web.
+2. **Authentication → Método de acceso:** activa **Google**.
+3. **Authentication → Configuración → Dominios autorizados:** agrega `fant4sma3.github.io`.
+4. **Firestore Database:** créala (modo producción) y pega estas reglas:
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /data/users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+5. Pega la configuración del SDK en la app (**Sincronizar**) o guárdala como
+   `public/practica-examen/firebase-config.json` para que todos tus dispositivos la tomen solos:
+
+```json
+{ "apiKey": "…", "authDomain": "…firebaseapp.com", "projectId": "…", "appId": "…" }
+```
+
+La configuración web de Firebase no es secreta; lo que protege los datos son las reglas.
 
 La misma página funciona dentro de claude.ai; allí guarda en el almacenamiento del artifact.
 
