@@ -149,7 +149,7 @@ footer{max-width:1160px;margin:0 auto;padding:0 max(4vw,16px) 30px;color:var(--m
 .orow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;align-items:center}
 input[type=text],textarea{font:16px Barlow,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);min-height:44px;width:100%}
 textarea{resize:vertical;line-height:1.4}
-.merr:empty,#qerr:empty{display:none}
+.merr:empty,#qerr:empty,#fberr:empty{display:none}
 @media(max-width:820px){.org{grid-template-columns:minmax(0,1fr)}.otree{position:static;max-height:none}.oq{grid-template-columns:auto minmax(0,1fr)}.oq>.row{grid-column:2}}
 @media(prefers-reduced-motion:reduce){.clock .prog{transition:none}}
 </style>
@@ -313,6 +313,61 @@ function localDB(){const mem=new Map(),subs=new Set();let idb=null,tm=null;
   const col=path=>({path,doc:id=>doc(path+'/'+id),onSnapshot:(next)=>{const s={path,next};subs.add(s);ready.then(()=>deliver(s));return()=>subs.delete(s);}});
   return{doc,collection:col,ready};}
 
+/* ---------- sincronización con Firebase (fuera de claude.ai) ---------- */
+const FBV='10.14.1';
+const lsGet=k=>{try{return localStorage.getItem(k);}catch(e){return null;}};
+const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);}catch(e){}};
+function parseFbCfg(txt){const o={};String(txt||'').replace(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g,(_,k,v)=>{o[k]=v;return '';});return o.apiKey&&o.authDomain&&o.projectId&&o.appId?o:null;}
+async function getFbCfg(){const l=lsGet('pe-fbcfg');if(l){try{return JSON.parse(l);}catch(e){}}
+  try{const r=await fetch('firebase-config.json',{cache:'no-store'});if(r.ok){const o=await r.json();if(o&&o.apiKey&&o.projectId){S.fbCfgFile=true;return o;}}}catch(e){}return null;}
+async function loadFB(cfg){if(S.F)return S.F;const B=`https://www.gstatic.com/firebasejs/${FBV}/`;
+  const[A,Au,Fs]=window.__peFirebaseMock||await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+  const app=A.getApps().length?A.getApp():A.initializeApp(cfg),auth=Au.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})});}catch(e){fs=Fs.getFirestore(app);}
+  return S.F={app,auth,fs,Au,Fs};}
+const waitUser=F=>new Promise(res=>{const un=F.Au.onAuthStateChanged(F.auth,u=>{un();res(u);});setTimeout(()=>res(F.auth.currentUser),8000);});
+function fbErrMsg(e){const c=(e&&e.code)||'';
+  if(c==='auth/unauthorized-domain')return `Agrega «${location.hostname}» en Firebase → Authentication → Configuración → Dominios autorizados.`;
+  if(c==='auth/operation-not-allowed'||c==='auth/configuration-not-found')return 'Activa el proveedor Google en Firebase → Authentication → Método de acceso.';
+  if(c==='auth/popup-blocked')return 'El navegador bloqueó la ventana de Google. Permite ventanas emergentes para este sitio e inténtalo otra vez.';
+  if(c==='auth/network-request-failed')return 'Sin conexión a internet.';
+  if(c==='permission-denied'||c==='firestore/permission-denied')return 'Firestore rechazó el acceso: revisa las reglas de seguridad.';
+  if(c==='auth/invalid-api-key'||c==='auth/api-key-not-valid.-please-pass-a-valid-api-key.')return 'La configuración de Firebase no es válida (apiKey).';
+  return (e&&e.message)||String(e);}
+function fbDB(F){const{Fs}=F,fail=e=>{if(!fail.t||Date.now()-fail.t>5000){fail.t=Date.now();toast('Error de sincronización: '+fbErrMsg(e));}};
+  const dec=s=>{const d=s.data();if(!d)return undefined;try{return JSON.parse(d.j);}catch(e){return undefined;}};
+  const doc=path=>({id:path.split('/').pop(),path,
+    get:async()=>{const s=await Fs.getDoc(Fs.doc(F.fs,path));return{id:s.id,exists:s.exists(),data:()=>dec(s),metadata:s.metadata||{}};},
+    set:async d=>{Fs.setDoc(Fs.doc(F.fs,path),{j:JSON.stringify(d),t:Date.now()}).catch(fail);},
+    delete:async()=>{Fs.deleteDoc(Fs.doc(F.fs,path)).catch(fail);},
+    collection:c=>col(path+'/'+c)});
+  const col=path=>({path,doc:id=>doc(path+'/'+id),onSnapshot:(next,err)=>Fs.onSnapshot(Fs.collection(F.fs,path),s=>next({docs:s.docs.map(x=>({id:x.id,exists:true,data:()=>dec(x)})),size:s.size,empty:s.empty,metadata:s.metadata||{}}),e=>{fail(e);err&&err(e);})});
+  return{doc,collection:col};}
+async function fbBoot(){if(lsGet('pe-sync')!=='fb')return null;const cfg=await getFbCfg();if(!cfg)return null;
+  try{const F=await loadFB(cfg),u=await waitUser(F);
+    if(!u){S.note='Tu sesión de Google terminó. Vuelve a iniciar sesión en Organizar banco → Sincronizar. Mientras tanto usas los datos de este navegador.';return null;}
+    return{db:fbDB(F),uid:u.uid,user:u};}
+  catch(e){S.note='No se pudo conectar con Firebase ('+fbErrMsg(e)+'). Usando los datos de este navegador.';return null;}}
+async function fbLogin(){const cfg=await getFbCfg();if(!cfg)return toast('Primero guarda la configuración de tu proyecto.');S.fbBusy=true;render();
+  try{const F=await loadFB(cfg),prov=new F.Au.GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
+    const cred=await F.Au.signInWithPopup(F.auth,prov),uid=cred.user.uid,root=`data/users/${uid}`;
+    const[b,h]=await Promise.all([F.Fs.getDocs(F.Fs.collection(F.fs,root+'/bank/temas')),F.Fs.getDocs(F.Fs.collection(F.fs,root+'/hist/exams'))]);
+    S.fbBusy=false;render();const email=esc(cred.user.email||'tu cuenta');
+    const go=()=>{lsSet('pe-sync','fb');location.reload();};
+    if(b.size||h.size)modal(`<h2>Tu cuenta ya tiene datos</h2><p>${email} tiene ${b.size} capítulos guardados y ${h.size} evaluaciones en la nube. Se usarán esos datos.</p><p class="sm mute">Lo que hay en este navegador se queda aquí por si desactivas la sincronización.</p>`,[{label:'Cancelar',fn:()=>F.Au.signOut(F.auth)},{label:'Usar mis datos de la nube',cls:'pri',fn:go}]);
+    else if(S.Q.size||S.histDocs.size)modal(`<h2>Subir tus datos a la nube</h2><p>Tu cuenta ${email} está vacía. Se subirán las ${S.Q.size} preguntas, ${S.histDocs.size} evaluaciones y tus estadísticas de este navegador.</p>`,[{label:'Cancelar',fn:()=>F.Au.signOut(F.auth)},{label:'Subir y sincronizar',cls:'pri',fn:async()=>{
+      const D=JSON.parse(backupData()).docs,keys=Object.keys(D);S.seed={done:0,total:keys.length,txt:'Subiendo tus datos a la nube'};soft();
+      try{for(const k of keys){await F.Fs.setDoc(F.Fs.doc(F.fs,root+'/'+k),{j:JSON.stringify(D[k]),t:Date.now()});S.seed.done++;if(S.seed.done%5===0)soft();}go();}
+      catch(e){S.seed=null;render();modal(`<h2>No se pudieron subir los datos</h2><p>${esc(fbErrMsg(e))}</p>`,[{label:'Cerrar'}]);}}}]);
+    else go();}
+  catch(e){S.fbBusy=false;render();if((e&&e.code)!=='auth/popup-closed-by-user'&&(e&&e.code)!=='auth/cancelled-popup-request')modal(`<h2>No se pudo iniciar sesión</h2><p>${esc(fbErrMsg(e))}</p>`,[{label:'Cerrar'}]);}}
+async function fbLogout(){try{const F=S.F;if(F)await F.Au.signOut(F.auth);}catch(e){}lsSet('pe-sync','local');location.reload();}
+function syncPanel(){const has=!!lsGet('pe-fbcfg')||S.fbCfgFile,u=S.fbUser;
+  return `<div class="card"><div class="row between"><h2>Sincronizar con Firebase</h2><button class="btn sm" data-act="oSync">Cerrar</button></div>
+  ${u?`<p>Sincronizado con <b>${esc(u.email||u.uid)}</b>. Tus cambios se guardan en la nube y en este dispositivo; si no hay internet, se suben al reconectarte.</p><div class="row"><button class="btn" data-act="fbOut">Cerrar sesión y usar los datos de este navegador</button></div>`
+  :has?`<p class="mute">Proyecto configurado${S.fbCfgFile&&!lsGet('pe-fbcfg')?' desde el archivo del sitio':''}. Inicia sesión con tu cuenta de Google para usar los mismos datos en todos tus dispositivos.</p><div class="row"><button class="btn pri" data-act="fbIn" ${S.fbBusy?'disabled':''}>${S.fbBusy?'Conectando…':'Iniciar sesión con Google'}</button>${lsGet('pe-fbcfg')?'<button class="btn sm" data-act="fbCfgDel">Quitar configuración</button>':''}</div>`
+  :`<p class="mute">Pega aquí la configuración de tu proyecto de Firebase (Configuración del proyecto → Tus apps → Configuración del SDK). Puedes pegar el bloque completo <code>const firebaseConfig = {…}</code>.</p><textarea id="fbcfg" rows="7" placeholder='apiKey: "AIza…", authDomain: "…firebaseapp.com", projectId: "…", appId: "…"'></textarea><p class="warnt" id="fberr"></p><div class="row" style="margin-top:8px"><button class="btn pri" data-act="fbCfgSave">Guardar configuración</button></div>`}</div>`;}
+
 /* ---------- respaldo ---------- */
 function backupData(){const docs={stats:{v:S.stats},config:clean(S.config)};for(const[id,d]of S.bankDocs)docs['bank/temas/'+id]=d;for(const[id,d]of S.histDocs)docs['hist/exams/'+id]=d;
   return JSON.stringify({app:'practica-examen',v:1,date:new Date().toISOString(),preguntas:S.Q.size,evaluaciones:S.histDocs.size,docs});}
@@ -327,7 +382,7 @@ async function restoreBackup(f){let o;try{o=JSON.parse(await f.text());}catch(e)
       S.stats=clean((D.stats&&D.stats.v)||{});S.config=clean(D.config||{});S.bankDocs=new Map(keys.filter(k=>k.startsWith('bank/')).map(k=>[k.split('/').pop(),D[k]]));S.histDocs=new Map(keys.filter(k=>k.startsWith('hist/')).map(k=>[k.split('/').pop(),D[k]]));
       S.config.demo=S.config.demo||Date.now();rebuild();S.org.k=null;toast('Respaldo restaurado.');}catch(e){noteErr(e);}S.seed=null;render();}}]);}
 const backupPanel=()=>`<div class="card"><div class="row between"><h2>Respaldo</h2><button class="btn sm" data-act="oBak">Cerrar</button></div>
-  <p class="mute">${S.local?'Tus datos viven solo en este navegador. Descarga un respaldo de vez en cuando y úsalo para pasar tus datos a otro dispositivo o navegador.':'Descarga tus datos para pasarlos a la versión de GitHub (u otro dispositivo) y restáuralos allá desde aquí mismo.'}</p>
+  <p class="mute">${S.fbUser?'Tus datos están en la nube. El respaldo es una copia extra en archivo.':S.local?'Tus datos viven solo en este navegador. Descarga un respaldo de vez en cuando y úsalo para pasar tus datos a otro dispositivo o navegador.':'Descarga tus datos para pasarlos a la versión de GitHub (u otro dispositivo) y restáuralos allá desde aquí mismo.'}</p>
   <div class="row"><button class="btn pri" data-act="bakSave">Descargar respaldo</button><label class="btn">Restaurar respaldo<input type="file" accept=".json,application/json" data-ch="bakFile" hidden></label></div>
   <p class="sm mute">Incluye banco de preguntas, historial, estadísticas y configuración.</p></div>`;
 
@@ -473,8 +528,8 @@ function oDetail(){const O=S.org,T=S.temas.get(O.k);
   <div class="bulk"><label class="chk"><input type="checkbox" data-ch="oall" ${ns&&ns===T.ids.length?'checked':''}>Seleccionar todas</label>${ns?`<b>${ns} ${ns===1?'seleccionada':'seleccionadas'}</b><select id="omv" aria-label="Capítulo destino" style="max-width:280px"><option value="">Mover a…</option>${temaOptions(T.key)}</select><button class="btn sm" data-act="qMove">Mover</button><button class="btn sm warn" data-act="qDelSel">Eliminar</button>`:'<span class="mute sm">Selecciona preguntas para moverlas o eliminarlas juntas.</span>'}</div>
   <div id="olist">${oListHtml()}</div></div>`;}
 V.banco=()=>{const M=materias(),O=S.org,nT=[...S.Q.values()].filter(isTest).length;if(O.k&&!S.temas.has(O.k))O.k=null;
-  return `<div class="row between"><div><h1>Organizar banco</h1><p class="mute">${S.Q.size} preguntas · ${M.size} materias · ${S.temas.size} capítulos${nT?` · ${nT} de prueba`:''}</p></div><div class="row"><button class="btn" data-act="oNewMat">Nueva materia</button><button class="btn" data-act="oImp">${O.imp?'Cerrar importación':'Importar Excel o CSV'}</button><button class="btn" data-act="oBak">Respaldo</button>${!S.Q.size&&!S.seed?'<button class="btn" data-act="seed">Cargar banco de demostración</button>':''}${nT&&!S.seed?`<button class="btn" data-act="dropTests">Quitar preguntas de prueba</button>`:''}</div></div>
-  ${O.bak?backupPanel():''}${O.imp||S.imp?impPanel():''}${impPreview()}
+  return `<div class="row between"><div><h1>Organizar banco</h1><p class="mute">${S.Q.size} preguntas · ${M.size} materias · ${S.temas.size} capítulos${nT?` · ${nT} de prueba`:''}</p></div><div class="row"><button class="btn" data-act="oNewMat">Nueva materia</button><button class="btn" data-act="oImp">${O.imp?'Cerrar importación':'Importar Excel o CSV'}</button><button class="btn" data-act="oBak">Respaldo</button>${S.web?`<button class="btn" data-act="oSync">${S.fbUser?'Sincronizado':'Sincronizar'}</button>`:''}${!S.Q.size&&!S.seed?'<button class="btn" data-act="seed">Cargar banco de demostración</button>':''}${nT&&!S.seed?`<button class="btn" data-act="dropTests">Quitar preguntas de prueba</button>`:''}</div></div>
+  ${O.sync&&S.web?syncPanel():''}${O.bak?backupPanel():''}${O.imp||S.imp?impPanel():''}${impPreview()}
   <div class="org"><div class="card otree"><input type="search" placeholder="Buscar materia o capítulo" value="${esc(O.tf)}" data-in="otf" aria-label="Buscar capítulo"><div id="otree" style="margin-top:10px">${treeHtml()}</div></div><div>${oDetail()}</div></div>`;};
 
 /* ---------- operaciones de organización ---------- */
@@ -581,6 +636,11 @@ const A={
   impSave:()=>saveImport(),impClear:()=>{S.imp=null;render();},
   oImp:()=>{S.org.imp=!S.org.imp;if(!S.org.imp)S.imp=null;render();},
   oBak:()=>{S.org.bak=!S.org.bak;render();},
+  oSync:()=>{S.org.sync=!S.org.sync;render();},
+  fbIn:()=>fbLogin(),
+  fbOut:()=>modal('<h2>¿Cerrar sesión?</h2><p>Dejarás de sincronizar en este dispositivo y volverás a los datos guardados en este navegador. Tus datos en la nube no se borran.</p>',[{label:'Cancelar'},{label:'Cerrar sesión',cls:'warn',fn:()=>fbLogout()}]),
+  fbCfgSave:()=>{const c=parseFbCfg($('#fbcfg').value);if(!c){$('#fberr').textContent='No encontré apiKey, authDomain, projectId y appId en lo que pegaste.';return;}lsSet('pe-fbcfg',JSON.stringify(c));toast('Configuración guardada.');render();},
+  fbCfgDel:()=>{lsSet('pe-fbcfg',null);S.F=null;render();},
   bakSave:async()=>{try{const d=new Date(),n=`practica-examen-respaldo-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}.json`;if(await saveFile(n,backupData()))toast('Respaldo descargado.');}catch(e){toast('No se descargó el respaldo.');}},
   oSel:v=>{const O=S.org;O.k=v;O.q='';O.pend=false;O.sel=new Set();O.edit=null;render();if(window.innerWidth<820){const d=document.querySelector('.org>div:last-child');d&&d.scrollIntoView({behavior:'smooth'});}},
   oNewMat:()=>{const M=materias();modal('<h2>Nueva materia</h2><label class="f">Nombre de la materia<input type="text" name="m" placeholder="Legislación Militar"></label><label class="f">Primer capítulo<input type="text" name="t" placeholder="Cap. I. Generalidades"></label>',[{label:'Cancelar'},{label:'Crear',cls:'pri',check:v=>!v.m?'Escribe el nombre de la materia.':!v.t?'Escribe el nombre del primer capítulo.':M.has(v.m)?'Esa materia ya existe; agrega el capítulo desde el árbol.':'',fn:v=>withSave(async()=>{await saveTema(v.m,v.t,[]);S.org.k=tkey(v.m,v.t);S.org.open[v.m]=true;},'Materia creada.')}]);},
@@ -651,7 +711,7 @@ function afterLoad(){if(started)return;started=true;S.ready=true;const h=locatio
   setInterval(tick,1000);maybeSeed();}
 function maybeSeed(){if(!S.Q.size&&!S.config.demo&&(S.bankLoaded||!S.db))seedDemo();}
 (async()=>{const guard=setTimeout(()=>{if(!started){S.note='El almacenamiento tarda en responder. Puedes usar la app, pero los cambios podrían no guardarse todavía.';afterLoad();}},10000);
-  try{const C=window.claude;let db,uid;if(!C||!C.use){db=localDB();await db.ready;uid='local';S.local=true;$('footer').textContent='Tus datos se guardan en este navegador. Descarga un respaldo de vez en cuando desde Organizar banco → Respaldo.';}else{const[d0,user]=await Promise.all([C.use('db'),C.use('user')]);db=d0;uid=user?await user.id():null;}if(!db||!uid)throw 0;
+  try{const C=window.claude;let db,uid;if(!C||!C.use){S.web=true;const fb=await fbBoot();if(fb){db=fb.db;uid=fb.uid;S.fbUser=fb.user;$('footer').textContent='Sincronizado con '+(fb.user.email||'tu cuenta de Google')+'. Funciona sin internet y se sube al reconectarte.';}else{db=localDB();await db.ready;uid='local';S.local=true;$('footer').textContent='Tus datos se guardan en este navegador. Descarga un respaldo o activa la sincronización en Organizar banco.';}getFbCfg();}else{const[d0,user]=await Promise.all([C.use('db'),C.use('user')]);db=d0;uid=user?await user.id():null;}if(!db||!uid)throw 0;
     S.db=db;S.uid=uid;const[st,cf,ac]=await Promise.all([docRef('stats').get(),docRef('config').get(),docRef('active').get()]);
     S.stats=st.exists?clean(st.data().v||{}):{};S.config=cf.exists?clean(cf.data()):{};S.active=ac.exists?{study:null,exam:null,...clean(ac.data())}:{study:null,exam:null};
     let got=0,b1=false,h1=false;const first=()=>{if(++got===2){clearTimeout(guard);if(started){S.note='';soft();maybeSeed();}else afterLoad();}};
