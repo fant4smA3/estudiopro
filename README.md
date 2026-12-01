@@ -6,6 +6,8 @@ Recreación en producción del prototipo de diseño (handoff "Azul cielo").
 
 **Stack:** React 18 + Vite + vite-plugin-pwa · IndexedDB (Dexie) · SM-2 en módulo puro con tests (vitest).
 
+> **Práctica de Examen** (página aparte, un solo HTML): [`public/practica-examen/`](public/practica-examen/README.md) → publicada en `/practica-examen/`.
+
 ## Correr en tu PC
 
 Requisitos: [Node.js](https://nodejs.org) 18 o superior.
