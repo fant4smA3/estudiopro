@@ -1,6 +1,6 @@
 // Service worker de Práctica de Examen: guarda la app para usarla sin internet.
 // Los datos (Firestore o el navegador) no pasan por aquí: solo la página, sus íconos y las librerías.
-const CACHE = 'practica-examen-v2';
+const CACHE = 'practica-examen-v3';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const CDN = /(^|\.)gstatic\.com$|^cdnjs\.cloudflare\.com$|^fonts\.googleapis\.com$/;
 
