@@ -178,6 +178,14 @@ textarea{resize:vertical;line-height:1.4}
 .cal{display:grid;gap:8px;margin-top:14px}.cweek{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .cday{min-height:84px;border:1.5px solid var(--line);border-radius:8px;padding:7px;display:grid;gap:3px;align-content:start;font-size:13px}.cday>span:first-child{font-size:12px;font-weight:700}.cday.empty{border-style:dashed;opacity:.55}
 .cc{line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mgrid2{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:14px}
+.mtile2{display:grid;gap:2px;align-content:center;text-align:left;min-height:58px;padding:8px 10px 8px 16px;border-radius:8px;border:1.5px solid var(--line);background:var(--panel);box-shadow:inset 6px 0 0 var(--c);color:var(--ink);font:14px/1.25 Barlow,sans-serif;cursor:pointer;min-width:0}
+.mtile2:hover{border-color:var(--c)}.mtile2 b{font-size:13px;color:var(--mute)}.mtile2 span{hyphens:auto;overflow-wrap:anywhere;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.mgrid2.edit .mtile2{cursor:grab;touch-action:none;user-select:none;border-style:dashed}
+.mslot{min-height:58px;border:1.5px dashed var(--line);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:13px}
+.mgrid2 .mhot{outline:3px solid var(--ol);outline-offset:1px;background:var(--qbg)}
+.mdrag{opacity:.35}.mghost{position:fixed;z-index:80;pointer-events:none;opacity:.92;cursor:grabbing;box-shadow:0 8px 20px rgba(0,0,0,.18)}
+@media(max-width:700px){.mgrid2:not(.edit){grid-template-columns:1fr 1fr}.mgrid2:not(.edit) .mtile2{grid-row:auto!important;grid-column:auto!important}.mgrid2.edit{gap:5px}.mgrid2.edit .mtile2{font-size:12px;padding:6px 6px 6px 11px;box-shadow:inset 4px 0 0 var(--c)}.mgrid2.edit .mtile2 b{font-size:11px}.mslot{font-size:11px;text-align:center}}
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:12px}
 .mtile{display:grid;gap:2px;padding:8px 10px;border-radius:8px;border:1.5px solid;text-align:left;font:13px/1.25 Barlow,sans-serif;cursor:pointer;min-height:48px}
 .mtile span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -665,14 +673,37 @@ V.plan=()=>{const p=planOf(),d=p||S.pdraft||(S.pdraft={date:'',days:[1,2,3,4,5],
     ${late.length?`<div class="note acc row between"><span><b>Vas ${late.length} ${late.length===1?'sesión atrasado':'sesiones atrasado'}.</b> Se reparten en los días que quedan.</span><button class="btn sm warn" data-act="plRe">Reacomodar plan</button></div>`:''}
     <div class="card"><div class="row between"><h2>Calendario</h2><span class="mute sm">Verde: hecho · azul: hoy · naranja: atrasado</span></div>${cal?`<div class="cal">${cal}</div>`:`<p class="mute">${d.date?'Toca «Crear plan» para generar el calendario.':'Elige la fecha de tu examen para empezar.'}</p>`}</div></div></div>`;};
 
-V.mapa=()=>{const M=materias();if(!M.size)return emptyBank();const L=[['Sin ver','var(--panel)','var(--line)','var(--mute)'],['Débil (<50%)','var(--badbg)','#f0b79c','var(--acc)'],['En progreso','var(--qbg)','#b9d0de','var(--qink)'],['Dominado (≥80%)','var(--ok)','var(--ok)','#fff']];
-  const lvl=T=>{const d=dom(T.ids);return !d.seen?0:d.rate<50?1:d.rate>=80&&d.seen>=T.ids.length*0.5?3:2;},cnt=[0,0,0,0];
-  const secs=[...M].map(([m,Ts])=>{const lv=[0,0,0,0];const tiles=Ts.map(T=>{const k=lvl(T),d=dom(T.ids);lv[k]++;cnt[k]++;const[ab,...rest]=T.t.replace(/^\d+\s·\s/,'').split(' · ');
-      return `<button class="mtile" data-act="mapT" data-v="${T.key}" title="${esc(T.t)}" style="background:${L[k][1]};border-color:${L[k][2]};color:${L[k][3]};box-shadow:inset 5px 0 0 ${colT(T.key)};padding-left:14px"><b>${esc(rest.length?ab:'')}${rest.length?' · ':''}${d.rate==null?'—':d.rate+'%'}</b><span>${esc(rest.length?rest.join(' · '):ab)}</span></button>`;}).join('');
-    return `<section class="card"><div class="row between mhead" style="--c:${colM(m)}"><h2 style="font-size:24px">${esc(m)}</h2><div class="row" style="gap:10px"><span class="mute sm">${Ts.length} capítulos · ${lv[3]} dominados · ${lv[1]} débiles · ${lv[0]} sin ver</span><button class="btn sm" data-act="pickCol" data-k="m" data-v="${esc(m)}">${cdot(colM(m),1)}Color</button></div></div><div class="mgrid">${tiles}</div></section>`;}).join('');
-  return `<div class="row between" style="align-items:flex-end"><div><h1>Mapa del temario</h1><p class="mute">Tus ${S.temas.size} capítulos coloreados por qué tan bien los dominas; la franja izquierda es el color de su materia o tema. Toca uno para estudiarlo o repasarlo.</p></div>
-  <div class="row">${L.map((l,i)=>`<span class="lg"><i style="background:${l[1]};border-color:${l[2]}"></i>${l[0]} <b>${cnt[i]}</b></span>`).join('')}</div></div>${secs}`;};
-
+const MC=4;
+function mapLayout(Ts){const L=S.config.mapLay||{},used=new Set(),pos=new Map(),id=(r,c)=>r+','+c;let maxR=-1;
+  for(const T of Ts){const p=L[T.key];if(Array.isArray(p)&&p[0]>=0&&p[1]>=0&&p[1]<MC&&!used.has(id(p[0],p[1]))){used.add(id(p[0],p[1]));pos.set(T.key,[p[0],p[1]]);maxR=Math.max(maxR,p[0]);}}
+  let i=(maxR+1)*MC;for(const T of Ts)if(!pos.has(T.key)){while(used.has(id(Math.floor(i/MC),i%MC)))i++;const r=Math.floor(i/MC),c=i%MC;pos.set(T.key,[r,c]);used.add(id(r,c));i++;}
+  return pos;}
+function saveLayout(Ts,pos){const L=S.config.mapLay||(S.config.mapLay={});for(const T of Ts){const p=pos.get(T.key);if(p)L[T.key]=[p[0],p[1]];}saveConfig.later();}
+function compactLayouts(){for(const Ts of materias().values()){const pos=mapLayout(Ts),rows=[...new Set([...pos.values()].map(p=>p[0]))].sort((a,b)=>a-b);for(const[k,p]of pos)pos.set(k,[rows.indexOf(p[0]),p[1]]);saveLayout(Ts,pos);}}
+V.mapa=()=>{const M=materias();if(!M.size)return emptyBank();const ed=!!S.mapEdit;
+  const secs=[...M].map(([m,Ts])=>{const pos=mapLayout(Ts),R=Math.max(0,...[...pos.values()].map(p=>p[0]+1))+(ed?1:0),at=new Map([...pos].map(([k,p])=>[p[0]+','+p[1],k]));let cells='';
+    for(let r=0;r<R;r++)for(let c=0;c<MC;c++){const k=at.get(r+','+c),T=k&&S.temas.get(k),st=`grid-row:${r+1};grid-column:${c+1}`;
+      if(T){const[ab,...rest]=T.t.replace(/^\d+\s·\s/,'').split(' · ');
+        cells+=`<button class="mtile2" ${ed?`data-drag="${T.key}"`:`data-act="mapT" data-v="${T.key}"`} data-m="${esc(m)}" data-r="${r}" data-c="${c}" title="${esc(T.t)}" style="${st};--c:${colT(T.key)}">${rest.length?`<b>${esc(ab)}</b>`:''}<span>${esc(rest.length?rest.join(' · '):ab)}</span></button>`;}
+      else if(ed)cells+=`<div class="mslot" data-m="${esc(m)}" data-r="${r}" data-c="${c}" style="${st}">Soltar aquí</div>`;}
+    return `<section class="card"><div class="row between mhead" style="--c:${colM(m)}"><h2 style="font-size:24px">${esc(m)}</h2><div class="row" style="gap:10px"><span class="mute sm">${Ts.length} ${Ts.length===1?'capítulo':'capítulos'}</span><button class="btn sm" data-act="pickCol" data-k="m" data-v="${esc(m)}">${cdot(colM(m),1)}Color</button></div></div><div class="mgrid2 ${ed?'edit':''}">${cells}</div></section>`;}).join('');
+  return `<div class="row between" style="align-items:flex-end"><div><h1>Mapa del temario</h1><p class="mute">${ed?'Arrastra cada capítulo a la casilla que quieras: arriba, abajo, a la izquierda o a la derecha. Si lo sueltas sobre otro, cambian de lugar.':`Tus ${S.temas.size} capítulos con el color de su materia o tema. Toca uno para estudiarlo o repasarlo.`}</p></div>
+  <div class="row">${ed?'<button class="btn" data-act="mapReset">Orden original</button><button class="btn pri" data-act="mapEdit">Listo</button>':'<button class="btn" data-act="mapEdit">Acomodar</button>'}</div></div>${secs}`;};
+/* arrastre en el mapa */
+let MD=null;
+function mapDown(e){const el=e.target.closest('[data-drag]');if(!el||!S.mapEdit||e.button>0)return;e.preventDefault();
+  const r=el.getBoundingClientRect(),g=el.cloneNode(true);g.className='mtile2 mghost';g.style.cssText+=`;width:${r.width}px;height:${r.height}px`;document.body.appendChild(g);
+  el.classList.add('mdrag');MD={el,g,dx:e.clientX-r.left,dy:e.clientY-r.top,hot:null};mapMove(e);
+  addEventListener('pointermove',mapMove);addEventListener('pointerup',mapUp,{once:true});addEventListener('pointercancel',mapUp,{once:true});}
+function mapMove(e){if(!MD)return;MD.g.style.left=(e.clientX-MD.dx)+'px';MD.g.style.top=(e.clientY-MD.dy)+'px';
+  if(e.clientY<70)scrollBy(0,-14);else if(e.clientY>innerHeight-70)scrollBy(0,14);
+  const t=document.elementFromPoint(e.clientX,e.clientY),c=t&&t.closest('.mgrid2 [data-r]');if(MD.hot)MD.hot.classList.remove('mhot');MD.hot=null;
+  if(c&&c!==MD.el&&c.dataset.m===MD.el.dataset.m){c.classList.add('mhot');MD.hot=c;}}
+function mapUp(){removeEventListener('pointermove',mapMove);const d=MD;MD=null;if(!d)return;d.g.remove();d.el.classList.remove('mdrag');
+  if(d.hot){const m=d.el.dataset.m,Ts=materias().get(m)||[],pos=mapLayout(Ts),k=d.el.dataset.drag,from=pos.get(k),to=[+d.hot.dataset.r,+d.hot.dataset.c];
+    for(const[k2,p]of pos)if(p[0]===to[0]&&p[1]===to[1])pos.set(k2,from);pos.set(k,to);saveLayout(Ts,pos);}
+  render();}
+document.addEventListener('pointerdown',mapDown);
 V.cards=()=>{const C=S.cards,id=C.q[C.i],q=S.Q.get(id);if(!q)return `<div class="card"><p>Esta pregunta ya no está en el banco.</p><button class="btn pri" data-act="cardSkip">Siguiente</button></div>`;
   const n=Math.min(C.i+1,C.q.length),grades=[['Otra vez','again'],['Difícil','hard'],['Bien','good'],['Fácil','easy']];
   return `<div class="ebar"><div><div class="sm" style="opacity:.85">${esc(C.title)}</div><span class="num">${n} <span style="opacity:.6">/ ${C.q.length}</span></span></div>
@@ -839,7 +870,7 @@ V.banco=()=>{const M=materias(),O=S.org,nT=[...S.Q.values()].filter(isTest).leng
 const qClone=q=>{const c={id:q.id,q:q.q,o:[...q.o],a:q.a};if(q.e)c.e=q.e;if(Array.isArray(q.g))c.g=[...q.g];return c;};
 const temaQs=k=>(S.temas.get(k)?.ids||[]).map(id=>S.Q.get(id)).filter(Boolean).map(qClone);
 async function deleteTema(k){const ids=[...S.bankDocs].filter(([,d])=>d&&(d.key||tkey(d.m,d.t))===k).map(([id])=>id);for(const id of ids){S.bankDocs.delete(id);if(S.db)await bankCol().doc(id).delete();}rebuild();}
-function remapKey(k,k2){const c=S.config;if(c.colors&&c.colors.t&&c.colors.t[k]){c.colors.t[k2]=c.colors.t[k];delete c.colors.t[k];}if(c.study&&c.study.temas)c.study.temas=[...new Set(c.study.temas.map(x=>x===k?k2:x))];if(c.rep&&c.rep.k===k)c.rep.k=k2;
+function remapKey(k,k2){const c=S.config;if(c.mapLay&&c.mapLay[k]){if(!c.mapLay[k2])c.mapLay[k2]=c.mapLay[k];delete c.mapLay[k];}if(c.colors&&c.colors.t&&c.colors.t[k]){c.colors.t[k2]=c.colors.t[k];delete c.colors.t[k];}if(c.study&&c.study.temas)c.study.temas=[...new Set(c.study.temas.map(x=>x===k?k2:x))];if(c.rep&&c.rep.k===k)c.rep.k=k2;
   if(c.sim)for(const a of c.sim.alloc||[])a.off=[...new Set(a.off.map(x=>x===k?k2:x))];saveConfig.later();
   const st=S.active.study;if(st){st.temas=[...new Set(st.temas.map(x=>x===k?k2:x))];saveActive.later();}if(S.org.k===k)S.org.k=k2;}
 async function moveTema(k,m2,t2){const T=S.temas.get(k);if(!T)return k;const k2=tkey(m2,t2),qs=temaQs(k);
@@ -909,7 +940,7 @@ function tick(){const now=Date.now(),st=S.active.study;let title='Práctica de E
 
 /* ---------- acciones ---------- */
 const A={
-  tab:v=>{if(!['exam','rev','cards'].includes(S.view))go(v);},
+  tab:v=>{if(!['exam','rev','cards'].includes(S.view)){if(S.mapEdit&&v!=='mapa'){compactLayouts();S.mapEdit=false;}go(v);}},
   resumeExam:()=>{S.exam=S.active.exam;S.exam.tAt=Date.now();S.sheetOpen=S.exam.qids.length<=60;go('exam');if(S.exam.deadline&&S.exam.deadline<Date.now())finishExam(true);},
   pick:v=>{const E=S.exam;E.ans[E.i]=+v;saveActive.later(3000);clearTimeout(A.adv);render();
     if(E.auto&&E.i<E.qids.length-1){const i0=E.i;A.adv=setTimeout(()=>{if(S.exam===E&&S.view==='exam'&&E.i===i0){setQ(E,E.i+1);render();}},230);}},
@@ -943,6 +974,8 @@ const A={
   exportX:()=>exportX(),
   more:()=>modal(`<h2>Más secciones</h2><div style="display:grid;gap:8px">${[['plan','Plan de estudio'],['simulacro','Simulacro viernes'],['mapa','Mapa del temario'],['banco','Organizar banco']].map(([v,l])=>`<button class="btn" data-act="tabm" data-v="${v}">${l}</button>`).join('')}</div>`,[{label:'Cerrar'}]),
   pickCol:(v,b)=>colPicker(b.dataset.k,v),
+  mapEdit:()=>{if(S.mapEdit)compactLayouts();S.mapEdit=!S.mapEdit;render();if(!S.mapEdit)toast('Acomodo guardado.');},
+  mapReset:()=>modal('<h2>¿Volver al orden original?</h2><p>Los capítulos regresan al orden del banco en todas las materias.</p>',[{label:'Cancelar'},{label:'Volver al orden original',cls:'pri',fn:()=>{delete S.config.mapLay;saveConfig.later();render();toast('Orden original restaurado.');}}]),
   setCol:(v,b)=>{setColor(b.dataset.k,v,b.dataset.c);const m=$('#modal');m.hidden=true;m.innerHTML='';render();toast('Color guardado.');},
   tabm:v=>{const m=$('#modal');m.hidden=true;m.innerHTML='';A.tab(v);},
   theme:()=>{const t=lsGet('pe-theme')||'',n=t===''?'dark':t==='dark'?'light':'';lsSet('pe-theme',n||null);applyTheme();},
