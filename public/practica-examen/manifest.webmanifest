@@ -1,0 +1,16 @@
+{
+  "name": "Práctica de Examen",
+  "short_name": "Práctica",
+  "description": "Estudio, exámenes de práctica, repaso y simulacros para el examen de promoción.",
+  "lang": "es-MX",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f1f4f6",
+  "theme_color": "#2f4858",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
